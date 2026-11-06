@@ -23,12 +23,19 @@ import {
     useCameraPermission,
 } from "react-native-vision-camera";
 
+import {
+    PoseRecorder,
+    summarizeRecording,
+    type CameraPosition,
+    type PoseRecording,
+} from "@/vision/pose-recorder";
+
 type Phase = "idle" | "countdown" | "recording";
-type CameraPosition = "back" | "front";
 type PoseCallbacks = Parameters<typeof usePoseDetection>[0];
 type PoseOptions = Parameters<typeof usePoseDetection>[3];
 
 const COUNTDOWN_SECONDS = 5;
+const MAX_RECORDING_SECONDS = 30;
 const DOT_SIZE = 16;
 
 // Module-level constant: same object identity on every render,
@@ -43,13 +50,11 @@ export default function NewAssessment() {
   // UI state (drives rendering)
   const [phase, setPhase] = useState<Phase>("idle");
   const [secondsLeft, setSecondsLeft] = useState(COUNTDOWN_SECONDS);
+  const [lastSummary, setLastSummary] = useState<string | null>(null);
 
-  // Mutable mirrors read inside the pose callback (no re-render per frame)
-  const phaseRef = useRef<Phase>("idle");
-  const frameCounter = useRef(0);
-  const recordingStartedAt = useRef(0);
-  const viewSize = useRef({ width: 0, height: 0 });
-  const frameInfoLogged = useRef(false);
+  // Stable containers read inside the pose callback (no re-render per frame)
+  const recorder = useRef(new PoseRecorder()).current;
+  const lastRecording = useRef<PoseRecording | null>(null);
 
   // Debug dot: shared values update the native view directly, bypassing React renders
   const dotX = useSharedValue(0);
@@ -64,14 +69,19 @@ export default function NewAssessment() {
     ],
   }));
 
-  const updatePhase = (next: Phase) => {
-    phaseRef.current = next;
-    setPhase(next);
-  };
-
   useEffect(() => {
     if (!hasPermission) requestPermission();
   }, [hasPermission, requestPermission]);
+
+  const stopRecording = () => {
+    if (!recorder.isRecording) return;
+    const recording = recorder.stop();
+    lastRecording.current = recording;
+    const summary = summarizeRecording(recording);
+    console.log(`--- recording stopped: ${summary} ---`);
+    setLastSummary(summary);
+    setPhase("idle");
+  };
 
   // Countdown: derive remaining time from a fixed deadline, so timer drift
   // or a delayed tick never makes it run longer than 5 s.
@@ -85,70 +95,61 @@ export default function NewAssessment() {
       const remaining = Math.ceil((endsAt - Date.now()) / 1000);
       if (remaining <= 0) {
         clearInterval(id);
-        frameCounter.current = 0;
-        recordingStartedAt.current = Date.now();
+        recorder.start(cameraPosition);
         console.log(`--- recording started (${cameraPosition} camera) ---`);
-        updatePhase("recording");
+        setPhase("recording");
         return;
       }
       setSecondsLeft(remaining);
     }, 200);
 
     return () => clearInterval(id);
-  }, [phase, cameraPosition]);
+  }, [phase, cameraPosition, recorder]);
 
-  const startCountdown = () => updatePhase("countdown");
+  // Safety cap: auto-stop long recordings to bound memory use
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const id = setTimeout(stopRecording, MAX_RECORDING_SECONDS * 1000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
-  const stopRecording = () => {
-    const durationSec = (Date.now() - recordingStartedAt.current) / 1000;
-    const frames = frameCounter.current;
-    console.log(
-      `--- recording stopped: ${frames} frames in ${durationSec.toFixed(1)} s (~${(frames / durationSec).toFixed(1)} fps) ---`,
-    );
-    updatePhase("idle");
+  const startCountdown = () => {
+    setLastSummary(null);
+    setPhase("countdown");
   };
 
-  const toggleCamera = () => {
-    frameInfoLogged.current = false;
+  const toggleCamera = () =>
     setCameraPosition((p) => (p === "back" ? "front" : "back"));
-  };
 
-  // Empty deps are safe ONLY because the callbacks read refs and shared values
-  // (stable containers). Reading React state here would freeze it at first render.
+  // Empty deps are safe ONLY because the callbacks read refs, the recorder
+  // instance and shared values (stable containers). Reading React state here
+  // would freeze it at its first-render value.
   const poseCallbacks = useMemo<PoseCallbacks>(
     () => ({
       onResults: (bundle, vc) => {
-        const frameDims = vc.getFrameDims(bundle);
-
-        if (!frameInfoLogged.current) {
-          frameInfoLogged.current = true;
-          console.log(
-            `input image: ${bundle.inputImageWidth}x${bundle.inputImageHeight}  frameDims: ${frameDims.width}x${frameDims.height}  view: ${viewSize.current.width.toFixed(0)}x${viewSize.current.height.toFixed(0)}`,
-          );
-        }
-
         const person = bundle.results?.[0]?.landmarks?.[0];
         if (!person || person.length === 0) {
           dotOpacity.value = 0;
           return;
         }
 
+        recorder.push(person, bundle.inputImageWidth, bundle.inputImageHeight);
+
         const nose = person[0];
-        if (nose?.visibility == null) return;
+        if (nose == null) return;
 
         // Library coordinator: normalized landmark -> view pixels
         // (handles sensor rotation, front-camera mirroring and cover cropping)
+        const frameDims = vc.getFrameDims(bundle);
         const viewPoint = vc.convertPoint(frameDims, { x: nose.x, y: nose.y });
         dotX.value = viewPoint.x;
         dotY.value = viewPoint.y;
         dotOpacity.value = 1;
-
-        if (phaseRef.current === "recording") {
-          frameCounter.current += 1;
-        }
       },
       onError: (e) => console.error("pose error:", e.message),
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
@@ -172,8 +173,6 @@ export default function NewAssessment() {
   }, []);
 
   const onCameraLayout = (e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
-    viewSize.current = { width, height };
     poseDetection.cameraViewLayoutChangeHandler(e);
   };
 
@@ -232,6 +231,19 @@ export default function NewAssessment() {
             <View className="h-3 w-3 rounded-full bg-red-500" />
             <Text className="font-semibold text-white">REC</Text>
           </View>
+        </View>
+      )}
+
+      {phase === "idle" && lastSummary != null && (
+        <View className="absolute left-4 right-4 top-16 rounded-2xl bg-black/70 px-4 py-3">
+          <Text className="mb-1 text-xs font-semibold uppercase text-accent">
+            Last recording
+          </Text>
+          {lastSummary.split(" | ").map((line) => (
+            <Text key={line} className="text-sm text-white">
+              {line}
+            </Text>
+          ))}
         </View>
       )}
 
