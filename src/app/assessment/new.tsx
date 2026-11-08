@@ -23,6 +23,7 @@ import {
     useCameraPermission,
 } from "react-native-vision-camera";
 
+import { computeKneeAngles, kneeAngleRange } from "@/analysis/knee-angles";
 import {
     PoseRecorder,
     summarizeRecording,
@@ -77,7 +78,21 @@ export default function NewAssessment() {
     if (!recorder.isRecording) return;
     const recording = recorder.stop();
     lastRecording.current = recording;
-    const summary = summarizeRecording(recording);
+
+    const angles = computeKneeAngles(recording);
+    const formatRange = (side: "left" | "right") => {
+      const range = kneeAngleRange(angles, side);
+      return range == null
+        ? `${side} knee: n/a`
+        : `${side} knee: ${range.min.toFixed(0)}°–${range.max.toFixed(0)}° (${range.validFrames} frames)`;
+    };
+
+    const summary = [
+      summarizeRecording(recording),
+      formatRange("left"),
+      formatRange("right"),
+    ].join(" | ");
+
     console.log(`--- recording stopped: ${summary} ---`);
     setLastSummary(summary);
     setPhase("idle");
