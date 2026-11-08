@@ -24,6 +24,7 @@ import {
 } from "react-native-vision-camera";
 
 import { computeKneeAngles, kneeAngleRange } from "@/analysis/knee-angles";
+import { detectReps, pickPrimarySide } from "@/analysis/rep-detection";
 import {
     PoseRecorder,
     summarizeRecording,
@@ -87,10 +88,21 @@ export default function NewAssessment() {
         : `${side} knee: ${range.min.toFixed(0)}°–${range.max.toFixed(0)}° (${range.validFrames} frames)`;
     };
 
+    const side = pickPrimarySide(angles);
+    const reps =
+      side == null
+        ? []
+        : detectReps(angles.map((s) => ({ t: s.t, angle: s[side] })));
+    const repLine =
+      side == null
+        ? "reps: n/a (no knee visible)"
+        : `reps: ${reps.length} (${side}) depths: ${reps.map((r) => `${r.minAngle.toFixed(0)}°`).join(", ") || "-"}`;
+
     const summary = [
       summarizeRecording(recording),
       formatRange("left"),
       formatRange("right"),
+      repLine,
     ].join(" | ");
 
     console.log(`--- recording stopped: ${summary} ---`);
