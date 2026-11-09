@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { SwitchCamera } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -23,13 +24,12 @@ import {
     useCameraPermission,
 } from "react-native-vision-camera";
 
-import { computeKneeAngles, kneeAngleRange } from "@/analysis/knee-angles";
-import { detectReps, pickPrimarySide } from "@/analysis/rep-detection";
+import { analyzeSquat } from "@/analysis/squat-analysis";
+import { setCurrentSession } from "@/store/recording-session";
 import {
     PoseRecorder,
     summarizeRecording,
     type CameraPosition,
-    type PoseRecording,
 } from "@/vision/pose-recorder";
 
 type Phase = "idle" | "countdown" | "recording";
@@ -45,6 +45,7 @@ const DOT_SIZE = 16;
 const POSE_OPTIONS: PoseOptions = { numPoses: 1, delegate: Delegate.GPU };
 
 export default function NewAssessment() {
+  const router = useRouter();
   const { hasPermission, requestPermission } = useCameraPermission();
   const [cameraPosition, setCameraPosition] = useState<CameraPosition>("back");
   const device = useCameraDevice(cameraPosition);
@@ -52,11 +53,9 @@ export default function NewAssessment() {
   // UI state (drives rendering)
   const [phase, setPhase] = useState<Phase>("idle");
   const [secondsLeft, setSecondsLeft] = useState(COUNTDOWN_SECONDS);
-  const [lastSummary, setLastSummary] = useState<string | null>(null);
 
-  // Stable containers read inside the pose callback (no re-render per frame)
+  // Stable container read inside the pose callback (no re-render per frame)
   const recorder = useRef(new PoseRecorder()).current;
-  const lastRecording = useRef<PoseRecording | null>(null);
 
   // Debug dot: shared values update the native view directly, bypassing React renders
   const dotX = useSharedValue(0);
@@ -78,36 +77,11 @@ export default function NewAssessment() {
   const stopRecording = () => {
     if (!recorder.isRecording) return;
     const recording = recorder.stop();
-    lastRecording.current = recording;
+    console.log(`--- recording stopped: ${summarizeRecording(recording)} ---`);
 
-    const angles = computeKneeAngles(recording);
-    const formatRange = (side: "left" | "right") => {
-      const range = kneeAngleRange(angles, side);
-      return range == null
-        ? `${side} knee: n/a`
-        : `${side} knee: ${range.min.toFixed(0)}°–${range.max.toFixed(0)}° (${range.validFrames} frames)`;
-    };
-
-    const side = pickPrimarySide(angles);
-    const reps =
-      side == null
-        ? []
-        : detectReps(angles.map((s) => ({ t: s.t, angle: s[side] })));
-    const repLine =
-      side == null
-        ? "reps: n/a (no knee visible)"
-        : `reps: ${reps.length} (${side}) depths: ${reps.map((r) => `${r.minAngle.toFixed(0)}°`).join(", ") || "-"}`;
-
-    const summary = [
-      summarizeRecording(recording),
-      formatRange("left"),
-      formatRange("right"),
-      repLine,
-    ].join(" | ");
-
-    console.log(`--- recording stopped: ${summary} ---`);
-    setLastSummary(summary);
+    setCurrentSession({ recording, analysis: analyzeSquat(recording) });
     setPhase("idle");
+    router.replace("/assessment/result");
   };
 
   // Countdown: derive remaining time from a fixed deadline, so timer drift
@@ -141,17 +115,14 @@ export default function NewAssessment() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  const startCountdown = () => {
-    setLastSummary(null);
-    setPhase("countdown");
-  };
+  const startCountdown = () => setPhase("countdown");
 
   const toggleCamera = () =>
     setCameraPosition((p) => (p === "back" ? "front" : "back"));
 
-  // Empty deps are safe ONLY because the callbacks read refs, the recorder
-  // instance and shared values (stable containers). Reading React state here
-  // would freeze it at its first-render value.
+  // Empty deps are safe ONLY because the callbacks read the recorder instance
+  // and shared values (stable containers). Reading React state here would
+  // freeze it at its first-render value.
   const poseCallbacks = useMemo<PoseCallbacks>(
     () => ({
       onResults: (bundle, vc) => {
@@ -258,19 +229,6 @@ export default function NewAssessment() {
             <View className="h-3 w-3 rounded-full bg-red-500" />
             <Text className="font-semibold text-white">REC</Text>
           </View>
-        </View>
-      )}
-
-      {phase === "idle" && lastSummary != null && (
-        <View className="absolute left-4 right-4 top-16 rounded-2xl bg-black/70 px-4 py-3">
-          <Text className="mb-1 text-xs font-semibold uppercase text-accent">
-            Last recording
-          </Text>
-          {lastSummary.split(" | ").map((line) => (
-            <Text key={line} className="text-sm text-white">
-              {line}
-            </Text>
-          ))}
         </View>
       )}
 

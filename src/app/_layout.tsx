@@ -21,6 +21,10 @@ export default function RootLayout() {
           name="assessment/new"
           options={{ presentation: "modal", headerShown: false }}
         />
+        <Stack.Screen
+          name="assessment/result"
+          options={{ presentation: "modal", headerShown: false }}
+        />
       </Stack>
     </SafeAreaProvider>
   );

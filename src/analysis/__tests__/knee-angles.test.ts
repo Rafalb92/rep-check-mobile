@@ -1,42 +1,5 @@
-import type {
-    Keypoint,
-    PoseFrame,
-    PoseRecording,
-} from "@/vision/pose-recorder";
-
+import { makeFrame, makeRecording, norm } from "../../test-utils/pose-fixtures";
 import { computeKneeAngles } from "../knee-angles";
-
-const IMAGE_W = 640;
-const IMAGE_H = 480;
-
-/** Builds a 33-keypoint frame; unspecified keypoints are visible at origin. */
-function makeFrame(
-  t: number,
-  overrides: Record<number, Partial<Keypoint>>,
-): PoseFrame {
-  const keypoints: Keypoint[] = Array.from({ length: 33 }, (_, i) => ({
-    x: 0,
-    y: 0,
-    z: 0,
-    visibility: 1,
-    ...overrides[i],
-  }));
-  return { t, keypoints };
-}
-
-/** Converts a pixel position to normalized coordinates of the 640x480 image. */
-const norm = (px: number, py: number) => ({ x: px / IMAGE_W, y: py / IMAGE_H });
-
-function makeRecording(frames: PoseFrame[]): PoseRecording {
-  return {
-    cameraPosition: "back",
-    imageWidth: IMAGE_W,
-    imageHeight: IMAGE_H,
-    startedAt: 0,
-    durationMs: frames.at(-1)?.t ?? 0,
-    frames,
-  };
-}
 
 // Knee at (320, 240) px; hip and ankle on diagonals -> exactly 90° in PIXEL space.
 // In raw normalized space the same points form ~74°, which is the aspect-ratio bug.
