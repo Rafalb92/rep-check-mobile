@@ -1,10 +1,10 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-
+import { AngleChart } from "@/components/angle-chart";
 import { Screen } from "@/components/screen";
 import { StatCard } from "@/components/stat-card";
 import { getCurrentSession } from "@/store/recording-session";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
 const formatSeconds = (ms: number | null) =>
   ms == null ? "-" : `${(ms / 1000).toFixed(1)} s`;
@@ -72,6 +72,16 @@ export default function AssessmentResult() {
           value={formatSeconds(analysis.avgAscentMs)}
         />
       </View>
+
+      {/* Angle over time */}
+      {analysis.angleSeries.length > 0 && (
+        <View className="mt-6 rounded-2xl border border-border bg-surface px-2 py-3">
+          <Text className="mb-2 px-2 text-xs font-semibold uppercase text-muted">
+            {analysis.side} knee angle
+          </Text>
+          <AngleChart series={analysis.angleSeries} reps={analysis.reps} />
+        </View>
+      )}
 
       {/* Per-rep list */}
       <View className="mt-6">
