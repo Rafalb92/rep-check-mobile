@@ -1,16 +1,28 @@
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+
 import { AngleChart } from "@/components/angle-chart";
 import { Screen } from "@/components/screen";
 import { StatCard } from "@/components/stat-card";
 import { getCurrentSession } from "@/store/recording-session";
-import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
 
 const formatSeconds = (ms: number | null) =>
   ms == null ? "-" : `${(ms / 1000).toFixed(1)} s`;
 
 const formatDegrees = (deg: number | null) =>
   deg == null ? "-" : `${deg.toFixed(0)}°`;
+
+/** Signed degrees for differences, e.g. "+12°" / "−4°". */
+const formatSignedDegrees = (deg: number | null) => {
+  if (deg == null) return "-";
+  const rounded = Math.round(deg);
+  return rounded > 0
+    ? `+${rounded}°`
+    : rounded < 0
+      ? `−${Math.abs(rounded)}°`
+      : "0°";
+};
 
 export default function AssessmentResult() {
   const router = useRouter();
@@ -50,7 +62,7 @@ export default function AssessmentResult() {
         <Text className="mt-1 text-sm text-muted">
           {analysis.side == null
             ? "No knee was reliably visible"
-            : `Measured on the ${analysis.side} knee`}
+            : `Measured on the ${analysis.side} side`}
         </Text>
       </View>
 
@@ -70,6 +82,12 @@ export default function AssessmentResult() {
         <StatCard
           label="Avg ascent"
           value={formatSeconds(analysis.avgAscentMs)}
+        />
+      </View>
+      <View className="mt-3 flex-row gap-3">
+        <StatCard
+          label="Trunk − shin"
+          value={formatSignedDegrees(analysis.avgTrunkShinDiff)}
         />
       </View>
 
@@ -98,15 +116,22 @@ export default function AssessmentResult() {
             {analysis.reps.map((rep) => (
               <View
                 key={rep.index}
-                className="flex-row items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3"
+                className="rounded-2xl border border-border bg-surface px-4 py-3"
               >
-                <Text className="font-semibold text-foreground">
-                  Rep {rep.index}
-                </Text>
-                <Text className="text-sm text-muted">
-                  {formatDegrees(rep.minAngle)} · ↓{" "}
-                  {formatSeconds(rep.descentMs)} · ↑{" "}
-                  {formatSeconds(rep.ascentMs)}
+                <View className="flex-row items-center justify-between">
+                  <Text className="font-semibold text-foreground">
+                    Rep {rep.index}
+                  </Text>
+                  <Text className="text-sm text-muted">
+                    {formatDegrees(rep.minAngle)} · ↓{" "}
+                    {formatSeconds(rep.descentMs)} · ↑{" "}
+                    {formatSeconds(rep.ascentMs)}
+                  </Text>
+                </View>
+                <Text className="mt-1 text-sm text-muted">
+                  Trunk {formatDegrees(rep.trunkLean)} · Shin{" "}
+                  {formatDegrees(rep.shinAngle)} · Diff{" "}
+                  {formatSignedDegrees(rep.trunkShinDiff)}
                 </Text>
               </View>
             ))}

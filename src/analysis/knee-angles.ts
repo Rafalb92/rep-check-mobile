@@ -1,6 +1,7 @@
 import type { PoseFrame, PoseRecording } from "@/vision/pose-recorder";
 
-import { jointAngle, toPixels } from "./geometry";
+import { jointAngle } from "./geometry";
+import { keypointPx, SIDE_LANDMARKS, type Side } from "./landmarks";
 
 export interface KneeAngleSample {
   /** Milliseconds since recording start (copied from the frame). */
@@ -18,43 +19,35 @@ export interface AngleRange {
   validFrames: number;
 }
 
-/** BlazePose indices of a leg: hip, knee (vertex), ankle. */
-type LegIndices = readonly [hip: number, knee: number, ankle: number];
-
-const LEFT_LEG: LegIndices = [23, 25, 27];
-const RIGHT_LEG: LegIndices = [24, 26, 28];
-
 export function computeKneeAngles(
   rec: PoseRecording,
   minVisibility = 0.5,
 ): KneeAngleSample[] {
-  const kneeAngle = (frame: PoseFrame, leg: LegIndices): number | null => {
-    const [hip, knee, ankle] = leg.map((i) => frame.keypoints[i]);
-    if (!hip || !knee || !ankle) return null;
-    if ([hip, knee, ankle].some((k) => k.visibility < minVisibility)) {
-      return null;
-    }
+  const kneeAngle = (frame: PoseFrame, side: Side): number | null => {
+    const lm = SIDE_LANDMARKS[side];
+    const px = (i: number) =>
+      keypointPx(frame, i, rec.imageWidth, rec.imageHeight, minVisibility);
 
-    // Normalized x and y use different scales, so angles are only valid in pixels.
-    const angle = jointAngle(
-      toPixels(hip, rec.imageWidth, rec.imageHeight),
-      toPixels(knee, rec.imageWidth, rec.imageHeight),
-      toPixels(ankle, rec.imageWidth, rec.imageHeight),
-    );
+    const hip = px(lm.hip);
+    const knee = px(lm.knee);
+    const ankle = px(lm.ankle);
+    if (!hip || !knee || !ankle) return null;
+
+    const angle = jointAngle(hip, knee, ankle);
     return Number.isNaN(angle) ? null : angle;
   };
 
   return rec.frames.map((frame) => ({
     t: frame.t,
-    left: kneeAngle(frame, LEFT_LEG),
-    right: kneeAngle(frame, RIGHT_LEG),
+    left: kneeAngle(frame, "left"),
+    right: kneeAngle(frame, "right"),
   }));
 }
 
 /** Min/max angle for one side, skipping frames without a valid angle. */
 export function kneeAngleRange(
   samples: readonly KneeAngleSample[],
-  side: "left" | "right",
+  side: Side,
 ): AngleRange | null {
   let min = Infinity;
   let max = -Infinity;

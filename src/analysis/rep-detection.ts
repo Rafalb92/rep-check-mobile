@@ -1,5 +1,5 @@
 import type { KneeAngleSample } from "./knee-angles";
-
+import type { Side } from "./landmarks";
 /** A single joint-angle signal over time; null where the angle is unreliable. */
 export interface AngleSample {
   t: number;
@@ -41,7 +41,7 @@ const DEFAULTS: Required<RepDetectionOptions> = {
  */
 export function pickPrimarySide(
   samples: readonly KneeAngleSample[],
-): "left" | "right" | null {
+): Side | null {
   let left = 0;
   let right = 0;
   for (const s of samples) {

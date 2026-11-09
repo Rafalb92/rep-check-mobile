@@ -1,66 +1,59 @@
 import { lineAngleToReference, PORTRAIT_VERTICAL } from "../geometry";
 
-describe("lineAngleToReference (unsigned line-to-line angle, 0..90 deg)", () => {
+describe("lineAngleToReference (unsigned, degrees 0..90)", () => {
+  const origin = { x: 0, y: 0 };
   const ref = { x: 1, y: 0 };
 
-  it("returns 0 for a segment parallel to the reference", () => {
-    expect(
-      lineAngleToReference({ x: 0, y: 0 }, { x: 5, y: 0 }, ref),
-    ).toBeCloseTo(0);
+  it("returns 0 for a line parallel to the reference", () => {
+    expect(lineAngleToReference(origin, { x: 5, y: 0 }, ref)).toBeCloseTo(0);
   });
 
-  it("returns 90 for a segment perpendicular to the reference", () => {
-    expect(
-      lineAngleToReference({ x: 0, y: 0 }, { x: 0, y: 5 }, ref),
-    ).toBeCloseTo(90);
+  it("returns 90 for a line perpendicular to the reference", () => {
+    expect(lineAngleToReference(origin, { x: 0, y: 3 }, ref)).toBeCloseTo(90);
   });
 
-  it("returns 45 for a diagonal", () => {
-    expect(
-      lineAngleToReference({ x: 0, y: 0 }, { x: 3, y: 3 }, ref),
-    ).toBeCloseTo(45);
+  it("returns 45 for a diagonal line", () => {
+    expect(lineAngleToReference(origin, { x: 2, y: 2 }, ref)).toBeCloseTo(45);
   });
 
-  it("does not depend on segment direction (a->b equals b->a)", () => {
-    const a = { x: 2, y: 1 };
-    const b = { x: 7, y: 4 };
+  it("treats the line as undirected (a->b equals b->a)", () => {
+    const a = { x: 1, y: 1 };
+    const b = { x: 4, y: 2 };
     expect(lineAngleToReference(a, b, ref)).toBeCloseTo(
       lineAngleToReference(b, a, ref),
     );
+    // Pointing opposite to ref still folds into 0..90, not 180.
+    expect(lineAngleToReference({ x: 5, y: 0 }, origin, ref)).toBeCloseTo(0);
   });
 
-  it("does not depend on reference sign (up and down are the same line)", () => {
+  it("ignores the sign and length of the reference", () => {
     const a = { x: 0, y: 0 };
-    const b = { x: 4, y: 1 };
-    expect(lineAngleToReference(a, b, { x: 1, y: 0 })).toBeCloseTo(
-      lineAngleToReference(a, b, { x: -1, y: 0 }),
-    );
+    const b = { x: 3, y: 1 };
+    const expected = lineAngleToReference(a, b, ref);
+    expect(lineAngleToReference(a, b, { x: -1, y: 0 })).toBeCloseTo(expected);
+    expect(lineAngleToReference(a, b, { x: 10, y: 0 })).toBeCloseTo(expected);
   });
 
-  it("never exceeds 90 even for an obtuse vector angle", () => {
-    // Vector angle to ref is 135 deg; as lines that is 45 deg
+  it("returns 30 for a line 30 deg off the reference", () => {
+    const rad = (30 * Math.PI) / 180;
     expect(
-      lineAngleToReference({ x: 0, y: 0 }, { x: -3, y: 3 }, ref),
-    ).toBeCloseTo(45);
+      lineAngleToReference(origin, { x: Math.cos(rad), y: Math.sin(rad) }, ref),
+    ).toBeCloseTo(30);
   });
 
-  it("does not require a unit-length reference", () => {
-    expect(
-      lineAngleToReference({ x: 0, y: 0 }, { x: 3, y: 3 }, { x: 10, y: 0 }),
-    ).toBeCloseTo(45);
+  it("returns NaN for a zero-length segment", () => {
+    expect(lineAngleToReference({ x: 2, y: 3 }, { x: 2, y: 3 }, ref)).toBeNaN();
   });
 
-  it("returns NaN for a zero-length segment or reference", () => {
-    expect(lineAngleToReference({ x: 1, y: 1 }, { x: 1, y: 1 }, ref)).toBeNaN();
+  it("returns NaN for a zero-length reference", () => {
     expect(
-      lineAngleToReference({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 0 }),
+      lineAngleToReference(origin, { x: 1, y: 1 }, { x: 0, y: 0 }),
     ).toBeNaN();
   });
-});
 
-describe("PORTRAIT_VERTICAL", () => {
-  it("is the model x axis (sensor mounted sideways, verified with the nose test)", () => {
-    expect(Math.abs(PORTRAIT_VERTICAL.x)).toBe(1);
-    expect(PORTRAIT_VERTICAL.y).toBe(0);
+  it("treats PORTRAIT_VERTICAL as the model x axis", () => {
+    expect(
+      lineAngleToReference(origin, { x: 7, y: 0 }, PORTRAIT_VERTICAL),
+    ).toBeCloseTo(0);
   });
 });
