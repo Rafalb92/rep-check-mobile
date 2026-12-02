@@ -1,28 +1,17 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Share, Text, View } from "react-native";
 
 import { AngleChart } from "@/components/angle-chart";
 import { Screen } from "@/components/screen";
 import { StatCard } from "@/components/stat-card";
+import { formatAnalysisReport } from "@/lib/analysis-report";
+import {
+    formatDegrees,
+    formatSeconds,
+    formatSignedDegrees,
+} from "@/lib/format";
 import { getCurrentSession } from "@/store/recording-session";
-
-const formatSeconds = (ms: number | null) =>
-  ms == null ? "-" : `${(ms / 1000).toFixed(1)} s`;
-
-const formatDegrees = (deg: number | null) =>
-  deg == null ? "-" : `${deg.toFixed(0)}°`;
-
-/** Signed degrees for differences, e.g. "+12°" / "−4°". */
-const formatSignedDegrees = (deg: number | null) => {
-  if (deg == null) return "-";
-  const rounded = Math.round(deg);
-  return rounded > 0
-    ? `+${rounded}°`
-    : rounded < 0
-      ? `−${Math.abs(rounded)}°`
-      : "0°";
-};
 
 export default function AssessmentResult() {
   const router = useRouter();
@@ -50,6 +39,13 @@ export default function AssessmentResult() {
   const { recording, analysis } = session;
   const durationSec = recording.durationMs / 1000;
   const fps = durationSec > 0 ? recording.frames.length / durationSec : 0;
+
+  const shareReport = () => {
+    Share.share({
+      title: "RepCheck report",
+      message: formatAnalysisReport(recording, analysis),
+    }).catch((e) => console.error("share failed:", e));
+  };
 
   return (
     <Screen>
@@ -155,7 +151,13 @@ export default function AssessmentResult() {
       </View>
 
       {/* Actions */}
-      <View className="mt-6 flex-row gap-3">
+      <Pressable
+        onPress={shareReport}
+        className="mt-6 items-center rounded-2xl border border-border bg-surface py-4"
+      >
+        <Text className="font-semibold text-foreground">Share report</Text>
+      </Pressable>
+      <View className="mt-3 flex-row gap-3">
         <Pressable
           onPress={() => router.replace("/assessment/new")}
           className="flex-1 items-center rounded-2xl border border-border bg-surface py-4"

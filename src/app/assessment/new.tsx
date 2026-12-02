@@ -25,11 +25,11 @@ import {
 } from "react-native-vision-camera";
 
 import { analyzeSquat } from "@/analysis/squat-analysis";
+import { formatAnalysisReport } from "@/lib/analysis-report";
 import { setCurrentSession } from "@/store/recording-session";
 import {
     PoseRecorder,
-    summarizeRecording,
-    type CameraPosition,
+    type CameraPosition
 } from "@/vision/pose-recorder";
 
 type Phase = "idle" | "countdown" | "recording";
@@ -77,9 +77,10 @@ export default function NewAssessment() {
   const stopRecording = () => {
     if (!recorder.isRecording) return;
     const recording = recorder.stop();
-    console.log(`--- recording stopped: ${summarizeRecording(recording)} ---`);
+    const analysis = analyzeSquat(recording);
+    console.log(formatAnalysisReport(recording, analysis));
 
-    setCurrentSession({ recording, analysis: analyzeSquat(recording) });
+    setCurrentSession({ recording, analysis });
     setPhase("idle");
     router.replace("/assessment/result");
   };
