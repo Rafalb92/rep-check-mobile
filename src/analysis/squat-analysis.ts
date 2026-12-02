@@ -9,6 +9,7 @@ import {
     type AngleSample,
     type Rep,
 } from "./rep-detection";
+import { mean } from "./stats";
 
 export interface RepMetrics extends Rep {
   /** 1-based rep number, for display. */
@@ -41,18 +42,6 @@ export interface SquatAnalysis {
   avgTrunkShinDiff: number | null;
   /** Share of frames with a valid angle on the analysed side (0..1). */
   validFrameRatio: number;
-}
-
-/** Mean of the non-null values, or null if there are none. */
-function mean(values: readonly (number | null)[]): number | null {
-  let sum = 0;
-  let count = 0;
-  for (const v of values) {
-    if (v == null) continue;
-    sum += v;
-    count += 1;
-  }
-  return count > 0 ? sum / count : null;
 }
 
 /** Full squat analysis pipeline: knee angles -> primary side -> reps -> metrics. */

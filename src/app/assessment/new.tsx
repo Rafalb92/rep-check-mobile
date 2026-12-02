@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { SwitchCamera } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     Linking,
     Pressable,
@@ -27,10 +27,7 @@ import {
 import { analyzeSquat } from "@/analysis/squat-analysis";
 import { formatAnalysisReport } from "@/lib/analysis-report";
 import { setCurrentSession } from "@/store/recording-session";
-import {
-    PoseRecorder,
-    type CameraPosition
-} from "@/vision/pose-recorder";
+import { PoseRecorder, type CameraPosition } from "@/vision/pose-recorder";
 
 type Phase = "idle" | "countdown" | "recording";
 type PoseCallbacks = Parameters<typeof usePoseDetection>[0];
@@ -55,7 +52,8 @@ export default function NewAssessment() {
   const [secondsLeft, setSecondsLeft] = useState(COUNTDOWN_SECONDS);
 
   // Stable container read inside the pose callback (no re-render per frame)
-  const recorder = useRef(new PoseRecorder()).current;
+  // useState initializer runs once and is not a ref, so it is safe to read in render
+  const [recorder] = useState(() => new PoseRecorder());
 
   // Debug dot: shared values update the native view directly, bypassing React renders
   const dotX = useSharedValue(0);
@@ -63,10 +61,10 @@ export default function NewAssessment() {
   const dotOpacity = useSharedValue(0);
 
   const dotStyle = useAnimatedStyle(() => ({
-    opacity: dotOpacity.value,
+    opacity: dotOpacity.get(),
     transform: [
-      { translateX: dotX.value - DOT_SIZE / 2 },
-      { translateY: dotY.value - DOT_SIZE / 2 },
+      { translateX: dotX.get() - DOT_SIZE / 2 },
+      { translateY: dotY.get() - DOT_SIZE / 2 },
     ],
   }));
 
@@ -91,7 +89,6 @@ export default function NewAssessment() {
     if (phase !== "countdown") return;
 
     const endsAt = Date.now() + COUNTDOWN_SECONDS * 1000;
-    setSecondsLeft(COUNTDOWN_SECONDS);
 
     const id = setInterval(() => {
       const remaining = Math.ceil((endsAt - Date.now()) / 1000);
@@ -116,7 +113,12 @@ export default function NewAssessment() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  const startCountdown = () => setPhase("countdown");
+  // Reset the counter together with the phase change (one render),
+  // not in the countdown effect (an extra render right after it).
+  const startCountdown = () => {
+    setSecondsLeft(COUNTDOWN_SECONDS);
+    setPhase("countdown");
+  };
 
   const toggleCamera = () =>
     setCameraPosition((p) => (p === "back" ? "front" : "back"));
@@ -129,7 +131,7 @@ export default function NewAssessment() {
       onResults: (bundle, vc) => {
         const person = bundle.results?.[0]?.landmarks?.[0];
         if (!person || person.length === 0) {
-          dotOpacity.value = 0;
+          dotOpacity.set(0);
           return;
         }
 
@@ -142,9 +144,9 @@ export default function NewAssessment() {
         // (handles sensor rotation, front-camera mirroring and cover cropping)
         const frameDims = vc.getFrameDims(bundle);
         const viewPoint = vc.convertPoint(frameDims, { x: nose.x, y: nose.y });
-        dotX.value = viewPoint.x;
-        dotY.value = viewPoint.y;
-        dotOpacity.value = 1;
+        dotX.set(viewPoint.x);
+        dotY.set(viewPoint.y);
+        dotOpacity.set(1);
       },
       onError: (e) => console.error("pose error:", e.message),
     }),

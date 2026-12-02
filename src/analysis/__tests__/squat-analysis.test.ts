@@ -103,6 +103,7 @@ describe("analyzeSquat", () => {
       depthSpread: null,
       avgDescentMs: null,
       avgAscentMs: null,
+      avgTrunkShinDiff: null,
       validFrameRatio: 0,
     });
   });

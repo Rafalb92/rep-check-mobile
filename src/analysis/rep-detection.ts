@@ -1,5 +1,7 @@
 import type { KneeAngleSample } from "./knee-angles";
 import type { Side } from "./landmarks";
+import { percentile } from "./stats";
+
 /** A single joint-angle signal over time; null where the angle is unreliable. */
 export interface AngleSample {
   t: number;
@@ -52,12 +54,6 @@ export function pickPrimarySide(
   return left >= right ? "left" : "right";
 }
 
-/** Nearest-rank percentile of a non-empty array. */
-function percentile(values: readonly number[], p: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.round(p * (sorted.length - 1))];
-}
-
 /**
  * Splits a joint-angle signal into reps.
  *
@@ -78,12 +74,12 @@ export function detectReps(
   for (const s of samples) {
     if (s.angle != null) signal.push({ t: s.t, angle: s.angle });
   }
-  if (signal.length === 0) return [];
-
   const standing = percentile(
     signal.map((s) => s.angle),
     opts.standingPercentile,
   );
+  if (standing == null) return [];
+
   const enterBelow = standing - opts.minDepthDeg;
   const exitAbove = standing - opts.returnMarginDeg;
 
